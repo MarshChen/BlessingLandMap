@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>祖先塔位動態地圖</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 隱藏滾動條但保持滾動功能，使手機畫面更乾淨 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .map-wrapper {
+            width: 100%;
+            overflow-x: auto;
+            overflow-y: auto;
+            background: #f3f4f6;
+            border-radius: 0.5rem;
+            position: relative;
+        }
+        .map-container { 
+            position: relative; 
+            width: 100%; 
+            min-width: 700px; /* 手機版地圖最小寬度，允許平移觀看細節 */
+        }
+        .map-img { width: 100%; height: auto; display: block; }
+        .highlight-box {
+            position: absolute;
+            border: 3px solid #ef4444;
+            background-color: rgba(239, 68, 68, 0.4);
+            box-shadow: 0 0 12px rgba(239, 68, 68, 0.8);
+            pointer-events: none;
+            transition: all 0.3s ease-in-out;
+            border-radius: 4px;
+        }
+        .active-row { background-color: #e0f2fe; border-left: 4px solid #0ea5e9; }
+    </style>
+</head>
+<body class="bg-gray-100 p-2 md:p-6 text-gray-800">
+    <div id="app" class="max-w-7xl mx-auto flex flex-col md:flex-row gap-4 md:gap-6">
+        
+        <div class="w-full md:w-2/3 bg-white p-3 md:p-5 rounded-lg shadow-md flex flex-col order-1 md:order-2 sticky top-2 z-10" style="max-height: 55vh; md:max-height: none;">
+            <div class="flex flex-wrap justify-between items-center mb-3 gap-2">
+                <h2 class="text-lg md:text-xl font-bold flex items-center">
+                    地圖檢視: {{ currentFloor }}
+                </h2>
+                <div class="flex gap-2">
+                    <button @click="setFloor('3F')" :class="['px-4 py-2 rounded-lg font-bold text-sm md:text-base transition-colors shadow-sm', currentFloor === '3F' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 active:bg-gray-300']">3F</button>
+                    <button @click="setFloor('2F')" :class="['px-4 py-2 rounded-lg font-bold text-sm md:text-base transition-colors shadow-sm', currentFloor === '2F' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 active:bg-gray-300']">2F</button>
+                </div>
+            </div>
+            
+            <div v-if="selectedPerson" class="text-blue-700 font-bold mb-2 text-sm md:text-base bg-blue-50 p-2 rounded-md border border-blue-100">
+                目標: {{ selectedPerson.name }} <span class="text-gray-600 font-normal">({{ selectedPerson.location }})</span>
+            </div>
+
+            <div class="map-wrapper no-scrollbar flex-1 border border-gray-200" ref="mapScrollWrapper">
+                <div v-if="currentFloor === 'B1'" class="flex items-center justify-center w-full h-full min-h-[200px] text-gray-500">
+                    無地下室地圖資料
+                </div>
+                <div v-else class="map-container">
+                    <img :src="currentImage" alt="Floor Map" class="map-img" @error="imageError" @load="handleImageLoad">
+                    <div v-if="currentZone" class="highlight-box" :style="zoneStyle"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-full md:w-1/3 bg-white p-3 md:p-5 rounded-lg shadow-md h-fit order-2 md:order-1">
+            <h2 class="text-lg md:text-xl font-bold mb-3">塔位搜尋</h2>
+            <input v-model="searchQuery" type="text" placeholder="輸入姓名、樓層或排數..." class="w-full p-3 border border-gray-300 rounded-lg mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500 text-base shadow-sm">
+            
+            <div class="overflow-y-auto max-h-[40vh] md:max-h-[600px] no-scrollbar pr-1">
+                <div v-for="person in filteredData" :key="person.name" 
+                     @click="selectPerson(person)"
+                     :class="['p-3 mb-2 border rounded-lg cursor-pointer transition-all active:scale-[0.98]', selectedPerson?.name === person.name ? 'active-row shadow-sm' : 'bg-white hover:bg-gray-50 border-gray-200']">
+                    <div class="font-bold text-base md:text-lg">
+                        {{ person.name }} 
+                        <span v-if="person.title" class="text-xs md:text-sm text-gray-500 font-normal ml-1 border bg-gray-100 px-1 rounded">{{ person.title }}</span>
+                    </div>
+                    <div class="text-sm text-gray-600 mt-1">{{ person.location }}</div>
+                </div>
+                <div v-if="filteredData.length === 0" class="text-gray-500 text-center py-6 text-sm bg-gray-50 rounded-lg">查無符合的資料</div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const { createApp, ref, computed, nextTick } = Vue;
+
+        createApp({
+            setup() {
+                const ancestors = [
+                    { name: '陳登書', location: '2F 1排 734號', title: '太祖', floor: '2F', zone: { top: '31%', left: '52%', width: '25%', height: '3.5%' } },
+                    { name: '許束', location: '2F 1排 736號', title: '太祖', floor: '2F', zone: { top: '31%', left: '52%', width: '25%', height: '3.5%' } },
+                    { name: '陳水', location: '2F 1排 346號', title: '祖', floor: '2F', zone: { top: '31%', left: '21%', width: '24%', height: '3.5%' } },
+                    { name: '張棕', location: '2F 1排 348號', title: '祖', floor: '2F', zone: { top: '31%', left: '21%', width: '24%', height: '3.5%' } },
+                    { name: '陳文章', location: '3F 1排 485號', title: '阿公', floor: '3F', zone: { top: '32%', left: '17%', width: '28%', height: '3.5%' } },
+                    { name: '張煞', location: '3F 002號 西區', title: '阿嬤', floor: '3F', zone: { top: '25.5%', left: '77.5%', width: '14%', height: '3%' } },
+                    { name: '楊照', location: '3F 003號 西區', title: '', floor: '3F', zone: { top: '25.5%', left: '77.5%', width: '14%', height: '3%' } },
+                    { name: '陳井', location: '3F 2排 266號', title: '', floor: '3F', zone: { top: '37%', left: '21%', width: '3%', height: '17%' } },
+                    { name: '吳隨', location: '3F 2排 300號', title: '', floor: '3F', zone: { top: '37%', left: '21%', width: '3%', height: '17%' } },
+                    { name: '陳萬德', location: '3F 2排 218號', title: '', floor: '3F', zone: { top: '55%', left: '21%', width: '3%', height: '14%' } },
+                    { name: '陳習', location: '3F 2排 1053號', title: '', floor: '3F', zone: { top: '67%', left: '55%', width: '24%', height: '5%' } },
+                    { name: '陳木印', location: '地下室 006號', title: '', floor: 'B1', zone: null }
+                ];
+
+                const searchQuery = ref('');
+                const selectedPerson = ref(null);
+                const currentFloor = ref('3F');
+                const mapScrollWrapper = ref(null);
+
+                const filteredData = computed(() => {
+                    const q = searchQuery.value.toLowerCase();
+                    return ancestors.filter(p => 
+                        p.name.includes(q) || p.location.toLowerCase().includes(q) || p.floor.toLowerCase().includes(q)
+                    );
+                });
+
+                const currentImage = computed(() => {
+                    return currentFloor.value === '3F' ? './3F.jpg' : './2F.jpg';
+                });
+
+                const currentZone = computed(() => {
+                    return selectedPerson.value ? selectedPerson.value.zone : null;
+                });
+
+                const zoneStyle = computed(() => {
+                    if (!currentZone.value) return {};
+                    return {
+                        top: currentZone.value.top,
+                        left: currentZone.value.left,
+                        width: currentZone.value.width,
+                        height: currentZone.value.height
+                    };
+                });
+
+                // 自動將紅框捲動至畫面中央 (適用於手機板平移)
+                const centerTarget = () => {
+                    if (!mapScrollWrapper.value || !currentZone.value) return;
+                    
+                    const wrapper = mapScrollWrapper.value;
+                    const topPct = parseFloat(currentZone.value.top) / 100;
+                    const leftPct = parseFloat(currentZone.value.left) / 100;
+                    
+                    // 取得內部容器(圖片)的實際寬高
+                    const innerWidth = wrapper.scrollWidth;
+                    const innerHeight = wrapper.scrollHeight;
+
+                    // 計算目標座標
+                    const targetX = (innerWidth * leftPct) - (wrapper.clientWidth / 2) + (innerWidth * parseFloat(currentZone.value.width) / 200);
+                    const targetY = (innerHeight * topPct) - (wrapper.clientHeight / 2) + (innerHeight * parseFloat(currentZone.value.height) / 200);
+
+                    wrapper.scrollTo({
+                        top: Math.max(0, targetY),
+                        left: Math.max(0, targetX),
+                        behavior: 'smooth'
+                    });
+                };
+
+                const selectPerson = (person) => {
+                    selectedPerson.value = person;
+                    if (person.floor !== currentFloor.value) {
+                        currentFloor.value = person.floor;
+                        // 樓層切換時，等待圖片載入後再進行捲動 (交由 handleImageLoad 處理)
+                    } else {
+                        // 同樓層直接捲動
+                        nextTick(() => centerTarget());
+                    }
+                };
+
+                const setFloor = (floor) => {
+                    currentFloor.value = floor;
+                    selectedPerson.value = null;
+                };
+
+                const handleImageLoad = () => {
+                    if (selectedPerson.value) {
+                        nextTick(() => centerTarget());
+                    }
+                };
+
+                const imageError = (e) => {
+                    e.target.style.display = 'none';
+                    e.target.insertAdjacentHTML('afterend', '<div class="p-8 text-red-500 font-bold border border-red-200 bg-red-50 text-center rounded">無法載入圖片，請確認 3F.jpg 與 2F.jpg 檔案路徑正確。</div>');
+                };
+
+                return {
+                    searchQuery, filteredData, selectedPerson, currentFloor, 
+                    currentImage, currentZone, zoneStyle, mapScrollWrapper,
+                    selectPerson, setFloor, handleImageLoad, imageError
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>

@@ -3,196 +3,594 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>祖先塔位動態地圖</title>
+    <title>祖先塔位查詢</title>
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600;700&family=Noto+Sans+TC:wght@300;400;500&display=swap" rel="stylesheet">
     <style>
-        /* 隱藏滾動條但保持滾動功能，使手機畫面更乾淨 */
-        .no-scrollbar::-webkit-scrollbar { display: none; }
-        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-        
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        :root {
+            --gold: #b5933a;
+            --gold-light: #d4b46a;
+            --gold-pale: #f5ecd6;
+            --gold-dark: #7a5e1e;
+            --ink: #1c1a18;
+            --ink-soft: #3d3830;
+            --ink-muted: #7a7265;
+            --paper: #faf7f2;
+            --paper-warm: #f2ede3;
+            --paper-card: #fffef9;
+            --border: rgba(181,147,58,0.25);
+            --border-strong: rgba(181,147,58,0.5);
+            --red: #b83232;
+            --red-glow: rgba(184,50,50,0.35);
+            --blue-soft: #e8f1f8;
+            --blue: #2b6496;
+            --radius: 12px;
+            --radius-sm: 8px;
+        }
+
+        body {
+            background: var(--paper);
+            font-family: 'Noto Sans TC', sans-serif;
+            color: var(--ink);
+            min-height: 100vh;
+            background-image:
+                radial-gradient(ellipse at 20% 0%, rgba(181,147,58,0.06) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 100%, rgba(181,147,58,0.05) 0%, transparent 60%);
+        }
+
+        /* ─── Header ─── */
+        .app-header {
+            background: linear-gradient(135deg, #1c1a18 0%, #2e2a22 50%, #1c1a18 100%);
+            padding: 16px 20px 14px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            border-bottom: 1px solid var(--gold-dark);
+            box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+        }
+        .header-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--gold);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            flex-shrink: 0;
+        }
+        .header-text h1 {
+            font-family: 'Noto Serif TC', serif;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--gold-light);
+            letter-spacing: 0.08em;
+        }
+        .header-text p {
+            font-size: 11px;
+            color: rgba(181,147,58,0.6);
+            letter-spacing: 0.05em;
+            margin-top: 1px;
+        }
+
+        /* ─── Main layout ─── */
+        #app {
+            display: flex;
+            flex-direction: column;
+            min-height: calc(100vh - 66px);
+        }
+
+        /* ─── Map section (top on mobile) ─── */
+        .map-section {
+            background: var(--paper-card);
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 66px;
+            z-index: 50;
+        }
+        .map-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 16px 8px;
+            background: var(--paper-warm);
+            border-bottom: 1px solid var(--border);
+        }
+        .map-title {
+            font-family: 'Noto Serif TC', serif;
+            font-size: 13px;
+            color: var(--ink-soft);
+            font-weight: 600;
+            letter-spacing: 0.05em;
+        }
+        .floor-tabs {
+            display: flex;
+            background: var(--paper);
+            border: 1px solid var(--border-strong);
+            border-radius: 20px;
+            overflow: hidden;
+            padding: 2px;
+            gap: 2px;
+        }
+        .floor-btn {
+            padding: 4px 14px;
+            border: none;
+            background: transparent;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--ink-muted);
+            cursor: pointer;
+            border-radius: 16px;
+            transition: all 0.2s;
+            font-family: 'Noto Sans TC', sans-serif;
+        }
+        .floor-btn.active {
+            background: var(--gold);
+            color: #fff;
+            font-weight: 600;
+        }
+
+        .target-banner {
+            padding: 8px 16px;
+            background: linear-gradient(90deg, rgba(43,100,150,0.08) 0%, transparent 100%);
+            border-bottom: 1px solid rgba(43,100,150,0.12);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .target-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--blue);
+            flex-shrink: 0;
+            box-shadow: 0 0 6px var(--blue);
+        }
+        .target-name {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--blue);
+            font-family: 'Noto Serif TC', serif;
+        }
+        .target-loc {
+            font-size: 11px;
+            color: var(--ink-muted);
+            margin-top: 1px;
+        }
+
         .map-wrapper {
             width: 100%;
             overflow-x: auto;
             overflow-y: auto;
-            background: #f3f4f6;
-            border-radius: 0.5rem;
+            background: #e8e4dc;
+            max-height: 42vh;
+            scrollbar-width: none;
+        }
+        .map-wrapper::-webkit-scrollbar { display: none; }
+        .map-container {
             position: relative;
+            min-width: 700px;
+            width: 100%;
         }
-        .map-container { 
-            position: relative; 
-            width: 100%; 
-            min-width: 700px; /* 手機版地圖最小寬度，允許平移觀看細節 */
+        .map-img {
+            width: 100%;
+            height: auto;
+            display: block;
         }
-        .map-img { width: 100%; height: auto; display: block; }
         .highlight-box {
             position: absolute;
-            border: 3px solid #ef4444;
-            background-color: rgba(239, 68, 68, 0.4);
-            box-shadow: 0 0 12px rgba(239, 68, 68, 0.8);
+            border: 2.5px solid var(--red);
+            background-color: var(--red-glow);
             pointer-events: none;
-            transition: all 0.3s ease-in-out;
-            border-radius: 4px;
+            transition: all 0.35s cubic-bezier(0.4,0,0.2,1);
+            border-radius: 3px;
         }
-        .active-row { background-color: #e0f2fe; border-left: 4px solid #0ea5e9; }
+        .highlight-pulse {
+            position: absolute;
+            border: 1.5px solid var(--red);
+            opacity: 0;
+            border-radius: 3px;
+            animation: pulse 1.8s ease-out infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 0.6; }
+            100% { transform: scale(1.25); opacity: 0; }
+        }
+
+        .map-empty {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 160px;
+            color: var(--ink-muted);
+            font-size: 13px;
+            gap: 8px;
+        }
+
+        /* ─── Search section (bottom on mobile) ─── */
+        .search-section {
+            flex: 1;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .search-label {
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--ink-muted);
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            margin-bottom: -4px;
+        }
+        .search-bar {
+            position: relative;
+        }
+        .search-icon {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--gold);
+            font-size: 15px;
+        }
+        .search-input {
+            width: 100%;
+            padding: 12px 14px 12px 38px;
+            border: 1.5px solid var(--border-strong);
+            border-radius: 40px;
+            background: var(--paper-card);
+            font-size: 15px;
+            color: var(--ink);
+            font-family: 'Noto Sans TC', sans-serif;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .search-input:focus {
+            border-color: var(--gold);
+            box-shadow: 0 0 0 3px rgba(181,147,58,0.12);
+        }
+        .search-input::placeholder { color: var(--ink-muted); font-size: 13px; }
+
+        .results-count {
+            font-size: 11px;
+            color: var(--ink-muted);
+            padding: 0 4px;
+        }
+        .results-count span {
+            color: var(--gold-dark);
+            font-weight: 600;
+        }
+
+        .list-container {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            overflow-y: auto;
+            padding-bottom: 24px;
+        }
+
+        .person-card {
+            background: var(--paper-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px 16px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            active-scale: 0.98;
+        }
+        .person-card:active { transform: scale(0.98); }
+        .person-card.active {
+            border-color: var(--gold);
+            background: linear-gradient(135deg, var(--gold-pale) 0%, #fffdf5 100%);
+            box-shadow: 0 2px 12px rgba(181,147,58,0.15);
+        }
+
+        .person-avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: var(--paper-warm);
+            border: 1.5px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Noto Serif TC', serif;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--gold-dark);
+            flex-shrink: 0;
+            transition: all 0.2s;
+        }
+        .person-card.active .person-avatar {
+            background: var(--gold);
+            color: #fff;
+            border-color: var(--gold-dark);
+        }
+
+        .person-info { flex: 1; min-width: 0; }
+        .person-name {
+            font-family: 'Noto Serif TC', serif;
+            font-size: 16px;
+            font-weight: 600;
+            color: var(--ink);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .title-badge {
+            font-size: 10px;
+            font-weight: 500;
+            background: var(--gold-pale);
+            color: var(--gold-dark);
+            border: 1px solid rgba(181,147,58,0.3);
+            padding: 2px 7px;
+            border-radius: 10px;
+            font-family: 'Noto Sans TC', sans-serif;
+            letter-spacing: 0.03em;
+        }
+        .person-card.active .title-badge {
+            background: rgba(181,147,58,0.2);
+        }
+        .person-loc {
+            font-size: 12px;
+            color: var(--ink-muted);
+            margin-top: 4px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .person-loc-dot {
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            background: var(--gold-light);
+            flex-shrink: 0;
+        }
+
+        .card-arrow {
+            color: var(--border-strong);
+            font-size: 14px;
+            flex-shrink: 0;
+            transition: color 0.2s;
+        }
+        .person-card.active .card-arrow { color: var(--gold); }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--ink-muted);
+        }
+        .empty-state-icon { font-size: 32px; margin-bottom: 12px; opacity: 0.5; }
+        .empty-state p { font-size: 13px; line-height: 1.6; }
+
+        /* ─── Desktop layout ─── */
+        @media (min-width: 768px) {
+            .app-header { padding: 20px 32px; }
+            .header-text h1 { font-size: 20px; }
+            .header-text p { font-size: 12px; }
+
+            #app {
+                flex-direction: row;
+                height: calc(100vh - 76px);
+                overflow: hidden;
+            }
+
+            .search-section {
+                width: 340px;
+                flex-shrink: 0;
+                border-right: 1px solid var(--border);
+                overflow-y: auto;
+                padding: 20px;
+            }
+
+            .map-section {
+                flex: 1;
+                position: static;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+            }
+
+            .map-wrapper {
+                flex: 1;
+                max-height: none;
+            }
+
+            .map-header { padding: 14px 20px; }
+            .map-title { font-size: 14px; }
+        }
     </style>
 </head>
-<body class="bg-gray-100 p-2 md:p-6 text-gray-800">
-    <div id="app" class="max-w-7xl mx-auto flex flex-col md:flex-row gap-4 md:gap-6">
-        
-        <div class="w-full md:w-2/3 bg-white p-3 md:p-5 rounded-lg shadow-md flex flex-col order-1 md:order-2 sticky top-2 z-10" style="max-height: 55vh; md:max-height: none;">
-            <div class="flex flex-wrap justify-between items-center mb-3 gap-2">
-                <h2 class="text-lg md:text-xl font-bold flex items-center">
-                    地圖檢視: {{ currentFloor }}
-                </h2>
-                <div class="flex gap-2">
-                    <button @click="setFloor('3F')" :class="['px-4 py-2 rounded-lg font-bold text-sm md:text-base transition-colors shadow-sm', currentFloor === '3F' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 active:bg-gray-300']">3F</button>
-                    <button @click="setFloor('2F')" :class="['px-4 py-2 rounded-lg font-bold text-sm md:text-base transition-colors shadow-sm', currentFloor === '2F' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 active:bg-gray-300']">2F</button>
-                </div>
-            </div>
-            
-            <div v-if="selectedPerson" class="text-blue-700 font-bold mb-2 text-sm md:text-base bg-blue-50 p-2 rounded-md border border-blue-100">
-                目標: {{ selectedPerson.name }} <span class="text-gray-600 font-normal">({{ selectedPerson.location }})</span>
-            </div>
+<body>
 
-            <div class="map-wrapper no-scrollbar flex-1 border border-gray-200" ref="mapScrollWrapper">
-                <div v-if="currentFloor === 'B1'" class="flex items-center justify-center w-full h-full min-h-[200px] text-gray-500">
-                    無地下室地圖資料
-                </div>
-                <div v-else class="map-container">
-                    <img :src="currentImage" alt="Floor Map" class="map-img" @error="imageError" @load="handleImageLoad">
-                    <div v-if="currentZone" class="highlight-box" :style="zoneStyle"></div>
-                </div>
+<header class="app-header">
+    <div class="header-icon">🏛️</div>
+    <div class="header-text">
+        <h1>祖先塔位查詢系統</h1>
+        <p>輸入姓名即可定位塔位</p>
+    </div>
+</header>
+
+<div id="app">
+
+    <!-- 手機版：地圖在上 -->
+    <div class="map-section">
+        <div class="map-header">
+            <span class="map-title">📍 {{ currentFloor }} 平面圖</span>
+            <div class="floor-tabs">
+                <button class="floor-btn" :class="{ active: currentFloor === '3F' }" @click="setFloor('3F')">3F</button>
+                <button class="floor-btn" :class="{ active: currentFloor === '2F' }" @click="setFloor('2F')">2F</button>
             </div>
         </div>
 
-        <div class="w-full md:w-1/3 bg-white p-3 md:p-5 rounded-lg shadow-md h-fit order-2 md:order-1">
-            <h2 class="text-lg md:text-xl font-bold mb-3">塔位搜尋</h2>
-            <input v-model="searchQuery" type="text" placeholder="輸入姓名、樓層或排數..." class="w-full p-3 border border-gray-300 rounded-lg mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500 text-base shadow-sm">
-            
-            <div class="overflow-y-auto max-h-[40vh] md:max-h-[600px] no-scrollbar pr-1">
-                <div v-for="person in filteredData" :key="person.name" 
-                     @click="selectPerson(person)"
-                     :class="['p-3 mb-2 border rounded-lg cursor-pointer transition-all active:scale-[0.98]', selectedPerson?.name === person.name ? 'active-row shadow-sm' : 'bg-white hover:bg-gray-50 border-gray-200']">
-                    <div class="font-bold text-base md:text-lg">
-                        {{ person.name }} 
-                        <span v-if="person.title" class="text-xs md:text-sm text-gray-500 font-normal ml-1 border bg-gray-100 px-1 rounded">{{ person.title }}</span>
-                    </div>
-                    <div class="text-sm text-gray-600 mt-1">{{ person.location }}</div>
-                </div>
-                <div v-if="filteredData.length === 0" class="text-gray-500 text-center py-6 text-sm bg-gray-50 rounded-lg">查無符合的資料</div>
+        <div v-if="selectedPerson" class="target-banner">
+            <div class="target-dot"></div>
+            <div>
+                <div class="target-name">{{ selectedPerson.name }}</div>
+                <div class="target-loc">{{ selectedPerson.location }}</div>
             </div>
         </div>
 
+        <div class="map-wrapper" ref="mapScrollWrapper">
+            <div v-if="currentFloor === 'B1'" class="map-empty">
+                <div style="font-size:28px">🗺️</div>
+                <p>地下室暫無地圖資料</p>
+            </div>
+            <div v-else class="map-container">
+                <img :src="currentImage" alt="樓層地圖" class="map-img" @error="imageError" @load="handleImageLoad">
+                <template v-if="currentZone">
+                    <div class="highlight-box" :style="zoneStyle"></div>
+                    <div class="highlight-pulse" :style="zoneStyle"></div>
+                </template>
+            </div>
+        </div>
     </div>
 
-    <script>
-        const { createApp, ref, computed, nextTick } = Vue;
+    <!-- 搜尋列表 -->
+    <div class="search-section">
+        <div class="search-label">塔位搜尋</div>
 
-        createApp({
-            setup() {
-                const ancestors = [
-                    { name: '陳登書', location: '2F 1排 734號', title: '太祖', floor: '2F', zone: { top: '31%', left: '52%', width: '25%', height: '3.5%' } },
-                    { name: '許束', location: '2F 1排 736號', title: '太祖', floor: '2F', zone: { top: '31%', left: '52%', width: '25%', height: '3.5%' } },
-                    { name: '陳水', location: '2F 1排 346號', title: '祖', floor: '2F', zone: { top: '31%', left: '21%', width: '24%', height: '3.5%' } },
-                    { name: '張棕', location: '2F 1排 348號', title: '祖', floor: '2F', zone: { top: '31%', left: '21%', width: '24%', height: '3.5%' } },
-                    { name: '陳文章', location: '3F 1排 485號', title: '阿公', floor: '3F', zone: { top: '32%', left: '17%', width: '28%', height: '3.5%' } },
-                    { name: '張煞', location: '3F 002號 西區', title: '阿嬤', floor: '3F', zone: { top: '25.5%', left: '77.5%', width: '14%', height: '3%' } },
-                    { name: '楊照', location: '3F 003號 西區', title: '', floor: '3F', zone: { top: '25.5%', left: '77.5%', width: '14%', height: '3%' } },
-                    { name: '陳井', location: '3F 2排 266號', title: '', floor: '3F', zone: { top: '37%', left: '21%', width: '3%', height: '17%' } },
-                    { name: '吳隨', location: '3F 2排 300號', title: '', floor: '3F', zone: { top: '37%', left: '21%', width: '3%', height: '17%' } },
-                    { name: '陳萬德', location: '3F 2排 218號', title: '', floor: '3F', zone: { top: '55%', left: '21%', width: '3%', height: '14%' } },
-                    { name: '陳習', location: '3F 2排 1053號', title: '', floor: '3F', zone: { top: '67%', left: '55%', width: '24%', height: '5%' } },
-                    { name: '陳木印', location: '地下室 006號', title: '', floor: 'B1', zone: null }
-                ];
+        <div class="search-bar">
+            <span class="search-icon">🔍</span>
+            <input
+                v-model="searchQuery"
+                type="text"
+                placeholder="姓名、樓層或排數…"
+                class="search-input"
+                autocomplete="off"
+            >
+        </div>
 
-                const searchQuery = ref('');
-                const selectedPerson = ref(null);
-                const currentFloor = ref('3F');
-                const mapScrollWrapper = ref(null);
+        <div class="results-count">
+            共 <span>{{ filteredData.length }}</span> 筆紀錄
+        </div>
 
-                const filteredData = computed(() => {
-                    const q = searchQuery.value.toLowerCase();
-                    return ancestors.filter(p => 
-                        p.name.includes(q) || p.location.toLowerCase().includes(q) || p.floor.toLowerCase().includes(q)
-                    );
-                });
+        <div class="list-container">
+            <div
+                v-for="person in filteredData"
+                :key="person.name"
+                class="person-card"
+                :class="{ active: selectedPerson?.name === person.name }"
+                @click="selectPerson(person)"
+            >
+                <div class="person-avatar">{{ person.name[0] }}</div>
+                <div class="person-info">
+                    <div class="person-name">
+                        {{ person.name }}
+                        <span v-if="person.title" class="title-badge">{{ person.title }}</span>
+                    </div>
+                    <div class="person-loc">
+                        <div class="person-loc-dot"></div>
+                        {{ person.location }}
+                    </div>
+                </div>
+                <div class="card-arrow">›</div>
+            </div>
 
-                const currentImage = computed(() => {
-                    return currentFloor.value === '3F' ? './3F.jpg' : './2F.jpg';
-                });
+            <div v-if="filteredData.length === 0" class="empty-state">
+                <div class="empty-state-icon">🔎</div>
+                <p>查無符合的紀錄<br>請嘗試其他關鍵字</p>
+            </div>
+        </div>
+    </div>
 
-                const currentZone = computed(() => {
-                    return selectedPerson.value ? selectedPerson.value.zone : null;
-                });
+</div>
 
-                const zoneStyle = computed(() => {
-                    if (!currentZone.value) return {};
-                    return {
-                        top: currentZone.value.top,
-                        left: currentZone.value.left,
-                        width: currentZone.value.width,
-                        height: currentZone.value.height
-                    };
-                });
+<script>
+const { createApp, ref, computed, nextTick } = Vue;
 
-                // 自動將紅框捲動至畫面中央 (適用於手機板平移)
-                const centerTarget = () => {
-                    if (!mapScrollWrapper.value || !currentZone.value) return;
-                    
-                    const wrapper = mapScrollWrapper.value;
-                    const topPct = parseFloat(currentZone.value.top) / 100;
-                    const leftPct = parseFloat(currentZone.value.left) / 100;
-                    
-                    // 取得內部容器(圖片)的實際寬高
-                    const innerWidth = wrapper.scrollWidth;
-                    const innerHeight = wrapper.scrollHeight;
+createApp({
+    setup() {
+        const ancestors = [
+            { name: '陳登書', location: '2F 1排 734號', title: '太祖', floor: '2F', zone: { top: '31%', left: '52%', width: '25%', height: '3.5%' } },
+            { name: '許束',   location: '2F 1排 736號', title: '太祖', floor: '2F', zone: { top: '31%', left: '52%', width: '25%', height: '3.5%' } },
+            { name: '陳水',   location: '2F 1排 346號', title: '祖',   floor: '2F', zone: { top: '31%', left: '21%', width: '24%', height: '3.5%' } },
+            { name: '張棕',   location: '2F 1排 348號', title: '祖',   floor: '2F', zone: { top: '31%', left: '21%', width: '24%', height: '3.5%' } },
+            { name: '陳文章', location: '3F 1排 485號', title: '阿公', floor: '3F', zone: { top: '32%', left: '17%', width: '28%', height: '3.5%' } },
+            { name: '張煞',   location: '3F 002號 西區', title: '阿嬤', floor: '3F', zone: { top: '25.5%', left: '77.5%', width: '14%', height: '3%' } },
+            { name: '楊照',   location: '3F 003號 西區', title: '',     floor: '3F', zone: { top: '25.5%', left: '77.5%', width: '14%', height: '3%' } },
+            { name: '陳井',   location: '3F 2排 266號',  title: '',     floor: '3F', zone: { top: '37%', left: '21%', width: '3%', height: '17%' } },
+            { name: '吳隨',   location: '3F 2排 300號',  title: '',     floor: '3F', zone: { top: '37%', left: '21%', width: '3%', height: '17%' } },
+            { name: '陳萬德', location: '3F 2排 218號',  title: '',     floor: '3F', zone: { top: '55%', left: '21%', width: '3%', height: '14%' } },
+            { name: '陳習',   location: '3F 2排 1053號', title: '',     floor: '3F', zone: { top: '67%', left: '55%', width: '24%', height: '5%' } },
+            { name: '陳木印', location: '地下室 006號',   title: '',     floor: 'B1', zone: null }
+        ];
 
-                    // 計算目標座標
-                    const targetX = (innerWidth * leftPct) - (wrapper.clientWidth / 2) + (innerWidth * parseFloat(currentZone.value.width) / 200);
-                    const targetY = (innerHeight * topPct) - (wrapper.clientHeight / 2) + (innerHeight * parseFloat(currentZone.value.height) / 200);
+        const searchQuery  = ref('');
+        const selectedPerson = ref(null);
+        const currentFloor = ref('3F');
+        const mapScrollWrapper = ref(null);
 
-                    wrapper.scrollTo({
-                        top: Math.max(0, targetY),
-                        left: Math.max(0, targetX),
-                        behavior: 'smooth'
-                    });
-                };
+        const filteredData = computed(() => {
+            const q = searchQuery.value.toLowerCase();
+            return ancestors.filter(p =>
+                p.name.includes(q) || p.location.toLowerCase().includes(q) || p.floor.toLowerCase().includes(q)
+            );
+        });
 
-                const selectPerson = (person) => {
-                    selectedPerson.value = person;
-                    if (person.floor !== currentFloor.value) {
-                        currentFloor.value = person.floor;
-                        // 樓層切換時，等待圖片載入後再進行捲動 (交由 handleImageLoad 處理)
-                    } else {
-                        // 同樓層直接捲動
-                        nextTick(() => centerTarget());
-                    }
-                };
+        const currentImage  = computed(() => currentFloor.value === '3F' ? './3F.jpg' : './2F.jpg');
+        const currentZone   = computed(() => selectedPerson.value?.zone ?? null);
+        const zoneStyle     = computed(() => {
+            if (!currentZone.value) return {};
+            return { top: currentZone.value.top, left: currentZone.value.left, width: currentZone.value.width, height: currentZone.value.height };
+        });
 
-                const setFloor = (floor) => {
-                    currentFloor.value = floor;
-                    selectedPerson.value = null;
-                };
+        const centerTarget = () => {
+            if (!mapScrollWrapper.value || !currentZone.value) return;
+            const wrapper = mapScrollWrapper.value;
+            const topPct  = parseFloat(currentZone.value.top)  / 100;
+            const leftPct = parseFloat(currentZone.value.left) / 100;
+            const innerW  = wrapper.scrollWidth;
+            const innerH  = wrapper.scrollHeight;
+            const targetX = innerW * leftPct - wrapper.clientWidth  / 2 + innerW * parseFloat(currentZone.value.width)  / 200;
+            const targetY = innerH * topPct  - wrapper.clientHeight / 2 + innerH * parseFloat(currentZone.value.height) / 200;
+            wrapper.scrollTo({ top: Math.max(0, targetY), left: Math.max(0, targetX), behavior: 'smooth' });
+        };
 
-                const handleImageLoad = () => {
-                    if (selectedPerson.value) {
-                        nextTick(() => centerTarget());
-                    }
-                };
-
-                const imageError = (e) => {
-                    e.target.style.display = 'none';
-                    e.target.insertAdjacentHTML('afterend', '<div class="p-8 text-red-500 font-bold border border-red-200 bg-red-50 text-center rounded">無法載入圖片，請確認 3F.jpg 與 2F.jpg 檔案路徑正確。</div>');
-                };
-
-                return {
-                    searchQuery, filteredData, selectedPerson, currentFloor, 
-                    currentImage, currentZone, zoneStyle, mapScrollWrapper,
-                    selectPerson, setFloor, handleImageLoad, imageError
-                };
+        const selectPerson = (person) => {
+            selectedPerson.value = person;
+            if (person.floor !== currentFloor.value) {
+                currentFloor.value = person.floor;
+            } else {
+                nextTick(() => centerTarget());
             }
-        }).mount('#app');
-    </script>
+        };
+
+        const setFloor = (floor) => {
+            currentFloor.value = floor;
+            selectedPerson.value = null;
+        };
+
+        const handleImageLoad = () => {
+            if (selectedPerson.value) nextTick(() => centerTarget());
+        };
+
+        const imageError = (e) => {
+            e.target.style.display = 'none';
+            e.target.insertAdjacentHTML('afterend',
+                '<div style="padding:24px;text-align:center;color:#b83232;font-size:13px;background:#fff5f5;border:1px solid #fecaca;border-radius:8px;margin:8px">⚠️ 無法載入地圖圖片<br>請確認 3F.jpg / 2F.jpg 路徑正確</div>'
+            );
+        };
+
+        return {
+            searchQuery, filteredData, selectedPerson, currentFloor,
+            currentImage, currentZone, zoneStyle, mapScrollWrapper,
+            selectPerson, setFloor, handleImageLoad, imageError
+        };
+    }
+}).mount('#app');
+</script>
 </body>
 </html>
